@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
 import { VLayout, HLayout } from "./Navigation/Layout";
 import { RoundedButton } from "./Widgets/RoundedButton";
 import { useCartContent, useBookedSeats } from "../api/cart";
@@ -28,7 +29,23 @@ export const Cart: React.FC<{}> = () => {
     lockSeat.mutate({ seatId, action: "free" });
   }
 
-  let list = cartQuery.data?.lockedSeats.map((seat) => (
+  const [time, setTime] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTime(Date.now());
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, []);
+  let list = cartQuery.data?.lockedSeats.map((seat) => {
+    let timeleftStr = ""
+    if(seat.lockExpiresAt){
+      const expiresAt = new Date(seat.lockExpiresAt).getTime();
+      const timeleft = (expiresAt - time);
+      timeleftStr = new Date(timeleft).toLocaleTimeString([], { minute: '2-digit', second: '2-digit' })
+    }
+    return (
     <HLayout
       className="cartItem"
       align="stretch"
@@ -45,6 +62,7 @@ export const Cart: React.FC<{}> = () => {
         <b>{seat.event.title}</b>
       </a>
       <p className="eventSeat">{`${seat.row}${seat.number}`}</p>
+      <p className="eventSeat" hidden={timeleftStr!==""}>{`${timeleftStr}`}</p>
       <p className="eventPrice">{seat.price + "€"}</p>
       <RoundedButton
         variant="secondary"
@@ -56,7 +74,7 @@ export const Cart: React.FC<{}> = () => {
         X
       </RoundedButton>
     </HLayout>
-  ));
+  )});
 
   let booked = bookedSeatsQuery.data?.lockedSeats.map((seat) => (
     <HLayout

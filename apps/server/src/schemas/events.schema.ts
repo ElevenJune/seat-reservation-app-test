@@ -29,10 +29,14 @@ export const sessionHeaders = z.object({
 
 // ===== Schemas
 // Public DTO: never expose lockedBy (it is another user's session ID).
-export const PublicSeatSchema = SeatSchema.omit({
+export const PublicSeatSchema =
+SeatSchema.omit({
   lockedBy: true,
   lockedAt: true,
-}).extend({ isMine: z.boolean() });
+}).extend({
+  isMine: z.boolean(),
+  lockExpiresAt: z.iso.datetime().optional()
+});
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 
 export const eventSchema = {

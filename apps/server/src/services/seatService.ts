@@ -2,8 +2,10 @@ import { prisma, SeatStatus } from "../lib/prisma";
 import { type Seat } from "../generated/prisma";
 import { type PublicSeat } from "../schemas/events.schema";
 
+const lockDurationInMS = 10 * 60 * 1000;
+
 export async function releaseExpiredSeats() {
-  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+  const tenMinutesAgo = new Date(Date.now() - lockDurationInMS);
 
   const result = await prisma.seat.updateMany({
     where: {
@@ -30,8 +32,10 @@ function isHeldBy(seat: Seat, sessionId?:string){
   return !!sessionId && seat.status!==SeatStatus.AVAILABLE && seat.lockedBy === sessionId
 }
 
+
 export function toPublicSeat(seat: Seat, sessionId?:string): PublicSeat {
-  return{
+  const isMine=isHeldBy(seat,sessionId);
+  const pseat:PublicSeat = {
     id: seat.id,
     row: seat.row,
     number: seat.number,
@@ -39,8 +43,10 @@ export function toPublicSeat(seat: Seat, sessionId?:string): PublicSeat {
     price: seat.price,
     updatedAt: seat.updatedAt,
     eventId: seat.eventId,
-    isMine: isHeldBy(seat,sessionId)
+    isMine,
   };
+  if(isMine && seat.lockedAt) pseat.lockExpiresAt = new Date(seat.lockedAt.getTime()+lockDurationInMS).toISOString();
+  return pseat
 }
 
 export async function lockSeat(

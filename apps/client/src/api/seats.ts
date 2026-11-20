@@ -40,3 +40,8 @@ export function useBookSeat() {
     onSuccess: () => invalidateSeatState(queryClient),
   });
 }
+
+export function useInvalidateSeats() {
+    const queryClient = useQueryClient();
+    return () => invalidateSeatState(queryClient)
+}

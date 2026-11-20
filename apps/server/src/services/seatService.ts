@@ -3,14 +3,13 @@ import { type Seat } from "../generated/prisma";
 import { type PublicSeat } from "../schemas/events.schema";
 
 const lockDurationInMS = 10 * 60 * 1000;
+function getExpiredLimitDate(){return new Date(Date.now() - lockDurationInMS)}
 
 export async function releaseExpiredSeats() {
-  const tenMinutesAgo = new Date(Date.now() - lockDurationInMS);
-
   const result = await prisma.seat.updateMany({
     where: {
       status: SeatStatus.LOCKED,
-      OR: [{ lockedAt: { lt: tenMinutesAgo } }, { lockedAt: null }],
+      OR: [{ lockedAt: { lt: getExpiredLimitDate() } }, { lockedAt: null }],
     },
     data: {
       status: SeatStatus.AVAILABLE,
@@ -28,14 +27,17 @@ export enum LockSeatError {
   NO_EVENT = 3,
 }
 
-function isHeldBy(seat: Seat, sessionId?:string){
-  return !!sessionId && seat.status!==SeatStatus.AVAILABLE && seat.lockedBy === sessionId
+function isHeldBy(seat: Seat, sessionId?: string) {
+  return (
+    !!sessionId &&
+    seat.status !== SeatStatus.AVAILABLE &&
+    seat.lockedBy === sessionId
+  );
 }
 
-
-export function toPublicSeat(seat: Seat, sessionId?:string): PublicSeat {
-  const isMine=isHeldBy(seat,sessionId);
-  const pseat:PublicSeat = {
+export function toPublicSeat(seat: Seat, sessionId?: string): PublicSeat {
+  const isMine = isHeldBy(seat, sessionId);
+  const pseat: PublicSeat = {
     id: seat.id,
     row: seat.row,
     number: seat.number,
@@ -45,8 +47,11 @@ export function toPublicSeat(seat: Seat, sessionId?:string): PublicSeat {
     eventId: seat.eventId,
     isMine,
   };
-  if(isMine && seat.lockedAt) pseat.lockExpiresAt = new Date(seat.lockedAt.getTime()+lockDurationInMS).toISOString();
-  return pseat
+  if (isMine && seat.lockedAt)
+    pseat.lockExpiresAt = new Date(
+      seat.lockedAt.getTime() + lockDurationInMS,
+    ).toISOString();
+  return pseat;
 }
 
 export async function lockSeat(
@@ -58,17 +63,21 @@ export async function lockSeat(
       where: { id },
     })
   )?.eventId;
-  if (!eventId) return Promise.resolve({ result: false, errCode: LockSeatError.NO_EVENT });
+  if (!eventId)
+    return Promise.resolve({ result: false, errCode: LockSeatError.NO_EVENT });
   const seatsOfThisUser = await prisma.seat.findMany({
     where: {
       lockedBy: sessionId,
       eventId,
-      NOT : {status:SeatStatus.AVAILABLE},
+      NOT: { status: SeatStatus.AVAILABLE },
     },
   });
   //console.log("===> number of seats from", sessionId, seatsOfThisUser.length, seatsOfThisUser);
-  if (seatsOfThisUser.length >=5 )
-    return Promise.resolve({ result: false, errCode: LockSeatError.QUOTA_REACHED });
+  if (seatsOfThisUser.length >= 5)
+    return Promise.resolve({
+      result: false,
+      errCode: LockSeatError.QUOTA_REACHED,
+    });
   const p = await prisma.seat.updateMany({
     where: { id, status: SeatStatus.AVAILABLE },
     data: {
@@ -103,18 +112,22 @@ export async function freeSeat(id: string, sessionId: string) {
   });
 }
 
-export async function getUserCart(sessionId: string){
+export async function getUserCart(sessionId: string) {
   return await prisma.seat.findMany({
-    where: { status : SeatStatus.LOCKED, lockedBy: sessionId},
+    where: {
+      status: SeatStatus.LOCKED,
+      lockedBy: sessionId,
+      lockedAt: { gte: getExpiredLimitDate() },
+    },
     //omit: { lockedBy: true, lockedAt: true },
-    include: { event : true }
+    include: { event: true },
   });
 }
 
-export async function getUserBookedSeats(sessionId: string){
+export async function getUserBookedSeats(sessionId: string) {
   return await prisma.seat.findMany({
-    where: { status : SeatStatus.BOOKED, lockedBy: sessionId},
+    where: { status: SeatStatus.BOOKED, lockedBy: sessionId},
     //omit: { lockedBy: true, lockedAt: true },
-    include: { event : true }
+    include: { event: true },
   });
 }

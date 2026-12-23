@@ -1,8 +1,9 @@
 import { useNavigate } from "react-router-dom";
 import { VLayout, HLayout } from "./Navigation/Layout";
 import { RoundedButton } from "./Widgets/RoundedButton";
+import { Countdown } from "./Widgets/Countdown";
 import { useCartContent, useBookedSeats } from "../api/cart";
-import { useLockSeat, useBookSeat } from "../api/seats";
+import { useLockSeat, useBookSeat, useInvalidateSeats } from "../api/seats";
 
 import "./Cart.css";
 
@@ -13,6 +14,7 @@ export const Cart: React.FC<{}> = () => {
 
   const lockSeat = useLockSeat();
   const bookSeats = useBookSeat();
+  const invalidateSeats = useInvalidateSeats();
 
   let navigate = useNavigate();
 
@@ -28,7 +30,8 @@ export const Cart: React.FC<{}> = () => {
     lockSeat.mutate({ seatId, action: "free" });
   }
 
-  let list = cartQuery.data?.lockedSeats.map((seat) => (
+  let list = cartQuery.data?.lockedSeats.map((seat) => {
+    return (
     <HLayout
       className="cartItem"
       align="stretch"
@@ -45,6 +48,7 @@ export const Cart: React.FC<{}> = () => {
         <b>{seat.event.title}</b>
       </a>
       <p className="eventSeat">{`${seat.row}${seat.number}`}</p>
+      <Countdown expiresAt={seat.lockExpiresAt?seat.lockExpiresAt:""} onTimeout={()=>{invalidateSeats()}} />
       <p className="eventPrice">{seat.price + "€"}</p>
       <RoundedButton
         variant="secondary"
@@ -56,7 +60,7 @@ export const Cart: React.FC<{}> = () => {
         X
       </RoundedButton>
     </HLayout>
-  ));
+  )});
 
   let booked = bookedSeatsQuery.data?.lockedSeats.map((seat) => (
     <HLayout

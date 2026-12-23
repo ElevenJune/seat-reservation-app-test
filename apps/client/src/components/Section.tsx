@@ -11,7 +11,8 @@ import { RoundedButton } from "./Widgets/RoundedButton";
 import { Loading } from "./Widgets/Loading";
 import {  SeatStatus } from "../types/seat";
 import type { Event } from "@server/schemas/types";
-import { useLockSeat } from "../api/seats";
+import { useLockSeat, useInvalidateSeats } from "../api/seats";
+import { Countdown } from "./Widgets/Countdown";
 import {
   type GetEventResponse,
   type PublicSeat,
@@ -33,6 +34,17 @@ export const Section: React.FC<SectionProps> = ({}) => {
   ),[seats,eventId]);
   const numberOfSelectedSeats = userSeats.filter((s)=>s.status == SeatStatus.LOCKED).length;
   const isLimitReached = userSeats.length >= 5;
+
+  //expiration countdown
+  const nextExpiration = useMemo(() => {
+    let earliest: string | undefined;
+    for (const seat of userSeats) {
+      if (seat.status !== SeatStatus.LOCKED || !seat.lockExpiresAt) continue;
+      if (!earliest || Date.parse(seat.lockExpiresAt) < Date.parse(earliest))
+        earliest = seat.lockExpiresAt;
+    }
+    return earliest;
+  }, [userSeats]);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [notFound, setNotFound] = useState<boolean>(false);
@@ -64,7 +76,7 @@ export const Section: React.FC<SectionProps> = ({}) => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [eventId]);
+  }, [eventId, navigate]);
 
   function checkOverflow() {
     if (containerRef.current && mapRef.current) {
@@ -106,6 +118,7 @@ export const Section: React.FC<SectionProps> = ({}) => {
   }
 
   const lockSeat = useLockSeat();
+  const invalidateSeats = useInvalidateSeats();
   function toggleSeat(seatId: string) {
     if (!eventId) return;
     const selectedSeat = seats.find((seat) => seat.id === seatId);
@@ -187,6 +200,18 @@ export const Section: React.FC<SectionProps> = ({}) => {
             </div>
           </TransformComponent>
         </TransformWrapper>
+        {nextExpiration && (
+          <HLayout gap="8px">
+            <span>Prochain verrou expire dans</span>
+            <Countdown
+              expiresAt={nextExpiration}
+              onTimeout={() => {
+                if (eventId) updateSeats(eventId);
+                invalidateSeats();
+              }}
+            />
+          </HLayout>
+        )}
         {isLimitReached ? (
           <div className="alert-banner">
             Vous avez atteint la limite maximale de 5 sièges.

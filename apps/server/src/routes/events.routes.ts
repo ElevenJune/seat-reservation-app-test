@@ -68,7 +68,7 @@ export async function eventRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const sessionId = request.headers[SESSION_HEADER];
       const seats = await getUserCart(sessionId);
-      const publicSeats = seats.map((seat) => ({...toPublicSeat(seat, sessionId), event:seat.event}));
+      const publicSeats = seats.map((seat) => ({...toPublicSeat(seat, sessionId), event:seat.event}))
       if (seats) return reply.status(200).send({ lockedSeats: publicSeats} );
       else return reply.status(404).send({ error: "User does not exists" });
     },
